@@ -220,7 +220,7 @@ body.in-session .topbar { display: none; }
 .dgroup { font-size: 22px; color: var(--accent); padding: 18px 0 4px; border-bottom: 1px solid var(--line); }
 .dgroup:first-child { padding-top: 6px; }
 .grammar .g-meta { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
-.grammar .g-meta .link { margin-left: auto; }
+.grammar .g-meta .link:first-of-type { margin-left: auto; }
 .grammar[id] { scroll-margin-top: 72px; }
 .grammar .g-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
 .grammar h3.serif { font-size: 28px; color: var(--accent); margin: 0; }

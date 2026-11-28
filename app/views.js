@@ -248,7 +248,7 @@
     root.innerHTML = `<h1 class="page-title">Грамматика</h1>
       ${items.length ? `<div class="chips g-toc">${items.map(({ g }) => `<button type="button" class="chip" data-g="${esc(g.id)}">${esc(g.title)}</button>`).join('')}<button type="button" class="chip" data-g="${Numbers.RULE.id}">${esc(Numbers.RULE.title)}: ${esc(Numbers.RULE.short)}</button></div>` : ''}
       ${items.map((it) => grammarCard(it.g, meta(it))).join('')}
-      ${grammarCard(Numbers.RULE, `<div class="g-meta"><span class="kicker serif">수</span><span class="muted xs">Обе системы чисел вместе</span><a class="link xs" href="#/practice/numbers">Тренировать →</a></div>`)}`;
+      ${grammarCard(Numbers.RULE, `<div class="g-meta"><span class="kicker serif">수</span><span class="muted xs">Тренировать:</span><a class="link xs" href="#/practice/numbers">일, 이, 삼 →</a><a class="link xs" href="#/practice/numnative">하나, 둘, 셋 →</a></div>`)}`;
     root.querySelectorAll('.g-toc .chip').forEach((b) => b.addEventListener('click', () => root.querySelector(`#g-${b.dataset.g}`)?.scrollIntoView({ block: 'start', behavior: UI.smooth() })));
   }
 

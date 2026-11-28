@@ -16,7 +16,8 @@
     read: { title: 'Прочитай и ответь', desc: 'Короткий текст или диалог и вопрос по нему', ex: '읽기' },
     match: { title: 'Найди пары', desc: 'Соедини слова с переводом на время', ex: '짝' },
     timed: { title: '5 минут', desc: 'Сколько успеешь за пять минут', ex: '5분' },
-    numbers: { title: 'Числа', desc: '일, 이, 삼 и 하나, 둘, 셋', ex: '123' },
+    numbers: { title: 'Числа 일, 이, 삼', desc: 'Китайско-корейские: деньги, даты, минуты', ex: '123' },
+    numnative: { title: 'Числа 하나, 둘, 셋', desc: 'Исконно корейские: счёт, возраст, часы', ex: '열' },
     numwrite: { title: 'Напиши число', desc: 'Число от 0 до 99 999 — напиши хангылем', ex: '만' },
     shadow: { title: 'Повтори за диктором', desc: 'Послушай фразу и скажи её вслух', ex: '따라', mic: true },
     dialog: { title: 'Ролевой диалог', desc: 'Отвечай за собеседника по ходу разговора', ex: '대화' },
@@ -78,7 +79,8 @@
     if (mode === 'timed') return buildPool('mix', nums);
     if (mode === 'match') return buildPool('words', nums).filter((it) => it.entry.kind === 'word' && [...it.entry.ko].length <= 6);
     if (mode === 'numwrite') return Numbers.sampleWrite(30).map((n) => ({ ...numItem('s', n), types: ['num-type'] }));
-    if (mode === 'numbers') return ['s', 'n'].flatMap((sys) => Numbers.sample(sys, 12).map((n) => numItem(sys, n)));
+    if (mode === 'numbers') return Numbers.sample('s', 24).map((n) => numItem('s', n));
+    if (mode === 'numnative') return Numbers.sample('n', 24).map((n) => numItem('n', n));
     if (mode === 'shadow') return micSupported() ? sentenceLines(nums).map((l) => ({ group: 'build', key: 'shadow:' + l.ko, types: ['shadow'], line: l })) : [];
     const tts = TTS.available();
     const typing = Store.settings().typing;
