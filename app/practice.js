@@ -13,12 +13,14 @@
     grammar: { title: 'Грамматика', desc: '이에요 / 예요, 은 / 는, ответ 네 / 아니요', ex: '-예요' },
     build: { title: 'Фразы', desc: 'Собери фразу и вставь пропущенное слово', ex: '저는…' },
     translate: { title: 'Составь предложение', desc: 'Переведи с русского: слова и частицы по отдельности', ex: '은/는' },
+    story: { title: 'Рассказ о человеке', desc: 'Переведи на корейский: имя, возраст, этаж, телефон', ex: '숙제' },
     read: { title: 'Прочитай и ответь', desc: 'Короткий текст или диалог и вопрос по нему', ex: '읽기' },
     match: { title: 'Найди пары', desc: 'Соедини слова с переводом на время', ex: '짝' },
     timed: { title: '5 минут', desc: 'Сколько успеешь за пять минут', ex: '5분' },
     numbers: { title: 'Числа 일, 이, 삼', desc: 'Китайско-корейские: деньги, даты, минуты', ex: '123' },
     numnative: { title: 'Числа 하나, 둘, 셋', desc: 'Исконно корейские: счёт, возраст, часы', ex: '열' },
     numwrite: { title: 'Напиши число', desc: 'Число от 0 до 99 999 — напиши хангылем', ex: '만' },
+    phone: { title: 'Номер телефона', desc: 'Запиши на слух, прочитай и напиши хангылем', ex: '010' },
     shadow: { title: 'Повтори за диктором', desc: 'Послушай фразу и скажи её вслух', ex: '따라', mic: true },
     dialog: { title: 'Ролевой диалог', desc: 'Отвечай за собеседника по ходу разговора', ex: '대화' },
     write: { title: 'Прописи', desc: 'Пиши буквы и слова в клетках', ex: '쓰기' },
@@ -34,9 +36,36 @@
   const whOf = (e) => (e.c === 'Страны' && e.gen ? 'nat' : e.job ? 'job' : !showable(e) ? null : e.p ? 'who' : e.c === 'Люди' ? null : 'what');
   // С чем можно спутать то, что «перед тобой» (для 네/아니요 и 이/가 아니에요): та же тема, другой смысл.
   // 학생 и 대학생 не противопоставляем: студент университета — тоже студент. Слова из уроков, до которых ещё не дошли, не берём.
+  // Не противопоставляем и то, что может быть верно сразу: 아빠 и 아버지, 엄마 и 여자.
+  const SAME = [['아빠', '아버지'], ['엄마', '어머니']], SEX = ['남자', '여자'];
+  const synonyms = (a, b) => SAME.some((g) => g.includes(a) && g.includes(b));
+  const GENERAL = { 옷: ['바지', '치마', '티셔츠', '한복'], 요리: null, 맛: null, 메뉴: null, 아이: null }; // общее слово: юбка — тоже одежда (null — не противопоставляем ничему)
+  const general = (a, b) => a in GENERAL && (!GENERAL[a] || GENERAL[a].includes(b));
+  const compatible = (a, b) => synonyms(a, b) || SEX.includes(a) !== SEX.includes(b) || general(a, b) || general(b, a);
   function negPeers(e) {
     const reach = Math.max(DB.path().current, e.lesson);
-    return DB.entries.filter((x) => showable(x) && x.lesson <= reach && !x.ko.includes(e.ko) && !e.ko.includes(x.ko) && shortRu(x.ru) !== shortRu(e.ru) && (e.job ? x.job : !x.job && x.c === e.c));
+    return DB.entries.filter((x) => showable(x) && x.lesson <= reach && !x.ko.includes(e.ko) && !e.ko.includes(x.ko) && shortRu(x.ru) !== shortRu(e.ru) && !compatible(x.ko, e.ko) && (e.job ? x.job : !x.job && x.c === e.c));
+  }
+  // «여기가 교실이에요», «저 사람이 요리사예요»: соединить два слова через 이/가
+  const PLACES = ['교실', '세종학당', '영화관', '식당', '카페', '노래방', '은행', '병원', '회사', '신문사', '가게', '옷 가게', '부엌'];
+  const joinable = (e) => e.kind === 'word' && (PLACES.includes(e.ko) || !!e.job) && DB.byKo.has('저 사람');
+  function joinPair(e) {
+    if (e.job) { const s = pick(['이 사람', '저 사람']); return { subj: s, ru: `${s === '이 사람' ? 'Этот' : 'Вон тот'} человек — ${shortRu(e.ru)}.` }; }
+    if (Math.random() < 0.6) return { subj: '여기', ru: `Здесь ${shortRu(e.ru)}.` };
+    const n = 1 + Math.floor(Math.random() * 12); return { subj: `${Numbers.sino(n)} 층`, ru: `${n}-й этаж — ${shortRu(e.ru)}.` };
+  }
+  // Как читается патчим перед гласной: 맞아요 [마자요], а не [맏아요]. Существительные берём со связкой (회사원이에요).
+  function liaison(e) {
+    if (e.kind !== 'word' || /\s/.test(e.ko)) return null;
+    const form = !e.t && H.hasBatchim(e.ko) ? e.ko + '이에요' : e.ko, s = [...form].map(H.decompose);
+    if (s.some((d) => !d)) return null;
+    const i = s.findIndex((d, k) => d.jong && !'ㅇㅎㄳㄵㄶㄺㄻㄼㄽㄾㄿㅀㅄ'.includes(d.jong) && s[k + 1]?.cho === 'ㅇ');
+    if (i < 0) return null;
+    const right = H.pron(form), r = [...right].map(H.decompose), snd = H.JONG_SOUND[s[i].jong];
+    const alt = (jong, cho) => r.map((d, k) => H.compose(k === i + 1 ? cho : d.cho, d.jung, k === i ? jong : d.jong)).join('');
+    // без перехода, переход звука вместо буквы (옷이 → [오디]), согласная пропала, согласная удвоилась
+    const wrong = uniqBy([alt(snd, 'ㅇ'), snd !== s[i].jong ? alt('', snd) : '', alt('', 'ㅇ'), alt(snd, r[i + 1].cho)].filter((x) => x && x !== right), (x) => x);
+    return { form, right, wrong, jong: s[i].jong, syl: [...form][i] };
   }
   const TEST_LEN = 20, FILTER_LEN = 30; // выборка из словаря: до 30 слов за раз
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -76,6 +105,8 @@
     }
     if (mode === 'dialog') return dialogLines(nums);
     if (mode === 'read') return readItems(nums);
+    if (mode === 'story') return Story.pool(nums);
+    if (mode === 'phone') return Array.from({ length: 12 }, () => phoneItems()).flat();
     if (mode === 'timed') return buildPool('mix', nums);
     if (mode === 'match') return buildPool('words', nums).filter((it) => it.entry.kind === 'word' && [...it.entry.ko].length <= 6);
     if (mode === 'numwrite') return Numbers.sampleWrite(30).map((n) => ({ ...numItem('s', n), types: ['num-type'] }));
@@ -126,7 +157,14 @@
       if (gids.includes('yesno')) shuffle(nouns.filter(showable)).slice(0, 20).forEach((e) => add('grammar', 'g:yesno:' + e.ko, ['yesno'], { entry: e }));
       // 이/가: 저 → 제가 (не по правилу), местоимения не берём
       if (gids.includes('subject')) shuffle([...persons.filter((e) => !e.t), ...nouns]).slice(0, 20).forEach((e) => add('grammar', 'g:subject:' + e.ko, ['subject'], { entry: e }));
-      if (gids.includes('neg')) shuffle(nouns.filter((e) => showable(e) && negPeers(e).length)).slice(0, 20).forEach((e) => add('grammar', 'g:neg:' + e.ko, ['neg'], { entry: e }));
+      if (gids.includes('neg')) shuffle(nouns.filter((e) => showable(e) && negPeers(e).length)).slice(0, 20).forEach((e) => add('grammar', 'g:neg:' + e.ko, typed('neg'), { entry: e }));
+      // с урока, где появилось «여기가 교실이에요»
+      if (gids.includes('subject') && entries.some((e) => e.ko === '저 사람')) shuffle(entries.filter(joinable)).slice(0, 14).forEach((e) => add('grammar', 'g:join:' + e.ko, typed('join'), { entry: e }));
+      if (gids.includes('liaison')) shuffle(entries.filter((e) => liaison(e))).slice(0, 14).forEach((e) => add('grammar', 'g:pron:' + e.ko, ['pron'], { entry: e }));
+      if (gids.includes('counters')) {
+        Object.keys(Story.COUNTERS).forEach((c) => pool.push(cntItem(c)));
+        pool.push(...phoneItems());
+      }
       // урок про китайско-корейские числа: немного чисел и в его тренировке
       if (gids.includes('sino')) Numbers.sample('s', 8).forEach((n) => pool.push(numItem('s', n)));
       if (gids.includes('topic')) {
@@ -141,7 +179,7 @@
       const lines = sentenceLines(nums, true);
       lines.forEach((l) => add('build', 'build:' + l.ko, ['build'], { line: l }));
       lines.forEach((l) => { const c = clozeTarget(l); if (c) add('build', 'cloze:' + l.ko, ['cloze'], { line: l, ...c }); });
-      if (mode === 'mix') pool.push(...dialogLines(nums), ...readItems(nums));
+      if (mode === 'mix') pool.push(...dialogLines(nums), ...readItems(nums), ...(typing ? Story.pool(nums) : []));
     }
     if (['mix', 'translate'].includes(mode)) {
       translateLines(nums).forEach((l) => add('build', 'tr:' + l.ko, trTypes(), { line: l, toks: l.toks }));
@@ -167,7 +205,7 @@
   const trTypes = () => (Store.settings().typing ? ['translate', 'translate-type'] : ['translate']);
   // Сложность типа задания: 0 — узнать среди вариантов, 1 — выбрать по-корейски или собрать, 2 — написать самому.
   // Новое и слабое чаще спрашиваем полегче, выученное — потруднее: вспомнить сложнее, чем узнать, и запоминается прочнее.
-  const LEVEL = { 'num-type': 2, 'ru-ko': 1, build: 1, translate: 1, sentence: 1, cloze: 1, type: 2, 'translate-type': 2, dictation: 2 };
+  const LEVEL = { 'num-type': 2, 'num-digits': 2, 'neg-type': 2, 'join-type': 2, 'counter-type': 2, 'ru-ko': 1, build: 1, translate: 1, sentence: 1, cloze: 1, type: 2, 'translate-type': 2, dictation: 2 };
   function pickType(it) {
     if (it.types.length === 1) return it.types[0];
     const b = Store.box(it.key), want = b < 1 ? 0 : b < 3 ? 1 : 2;
@@ -177,11 +215,18 @@
     return it.types[it.types.length - 1];
   }
 
+  // выбор из вариантов, а выученное — написать самому
+  const typed = (t) => (Store.settings().typing ? [t, t + '-type'] : [t]);
+  const cntItem = (c) => ({ group: 'grammar', key: 'g:cnt:' + c, types: typed('counter'), c });
+  // Телефон: помним по умениям (на слух, прочитать, написать), а не по номерам
+  const phoneItem = (skill) => { const p = Story.randomPhone(); return { group: 'grammar', key: 'ph:' + skill, uid: `ph:${skill}:${p}`, types: ['phone-' + skill], phone: p }; };
+  const phoneItems = () => [...(TTS.available() ? ['listen'] : []), 'read', ...(Store.settings().typing ? ['write'] : [])].map(phoneItem);
+
   // Числа помним по диапазонам, а не по каждому числу: иначе хранилище и ссылка переноса разрастаются
   const numBucket = (n) => (n <= 10 ? 'small' : n < 100 ? 'mid' : n < 10000 ? 'big' : 'huge');
   // выученные китайско-корейские числа иногда надо написать самому
   const numItem = (sys, n) => ({ group: 'numbers', key: `num:${sys}:${numBucket(n)}`, uid: `num:${sys}:${n}`, sys, n,
-    types: [...(n < 10000 ? ['num-read', 'num-value'] : []), ...(TTS.available() ? ['num-listen'] : []), ...(sys === 's' && (n >= 10000 || n >= 10 && Store.settings().typing) ? ['num-type'] : [])] });
+    types: [...(n < 10000 ? ['num-read', 'num-value'] : []), ...(TTS.available() ? ['num-listen', ...(Store.settings().typing ? ['num-digits'] : [])] : []), ...(sys === 's' && (n >= 10000 || n >= 10 && Store.settings().typing) ? ['num-type'] : [])] });
 
   // Ключ из хранилища → задание (для «Моих ошибок»). null, если материала уже нет или он вне выбранных уроков.
   function resolveKey(key, nums) {
@@ -200,7 +245,10 @@
       case 'g': {
         const [gid, ...g] = rest; const val = g.join(':');
         if (gid === 'wh') { const e = word(val); return e && whOf(e) ? { group: 'grammar', key, types: ['wh'], entry: e } : null; }
-        if (gid === 'neg') { const e = word(val); return e && showable(e) && negPeers(e).length ? { group: 'grammar', key, types: ['neg'], entry: e } : null; }
+        if (gid === 'neg') { const e = word(val); return e && showable(e) && negPeers(e).length ? { group: 'grammar', key, types: typed('neg'), entry: e } : null; }
+        if (gid === 'join') { const e = word(val); return e && joinable(e) ? { group: 'grammar', key, types: typed('join'), entry: e } : null; }
+        if (gid === 'pron') { const e = word(val); return e && liaison(e) ? { group: 'grammar', key, types: ['pron'], entry: e } : null; }
+        if (gid === 'cnt') return Object.hasOwn(Story.COUNTERS, val) && DB.grammar(nums).some((g) => g.id === 'counters') ? cntItem(val) : null;
         if (gid === 'copula' || gid === 'topic' || gid === 'yesno' || gid === 'subject') { const e = word(val); return e ? { group: 'grammar', key, types: [gid], entry: e } : null; }
         if (gid === 'sent') { const [pk, jk] = val.split('|'); const p = word(pk), jb = word(jk); return p?.p && jb?.job ? { group: 'grammar', key, types: ['sentence'], p, jb } : null; }
         return null;
@@ -218,6 +266,8 @@
         if (!p || !jb || !p.p || !jb.job) return null;
         const pl = pairLine(p, jb); return { group: 'build', key, types: trTypes(), line: pl, toks: pl.toks };
       }
+      case 'st': return Story.open(nums) ? Story.itemFor(arg) : null;
+      case 'ph': return ['read', 'write'].includes(arg) || (arg === 'listen' && tts) ? phoneItem(arg) : null;
       case 'rd': case 'tf': return readItems(nums).find((x) => x.key === key) || null;
       case 'dl': { for (const d of DB.dialogues(nums)) { const i = d.lines.findIndex((l, k) => k > 0 && l.ko === arg); if (i > 0) return { group: 'build', key, types: ['dialog-line'], dlg: d, i }; } return null; }
       case 'write': {
@@ -390,15 +440,18 @@
     const kind = correct.kind ? DB.entries.filter((x) => x.kind === correct.kind) : [];
     for (const src of [shuffle(prefer), shuffle(all), shuffle(kind), shuffle(DB.entries)]) for (const x of src) {
       if (out.length >= n) break; const kx = keyFn(x); if (seen.has(kx)) continue;
-      if (x.ru === correct.ru || x.ko === correct.ko) continue; // синоним с тем же переводом был бы вторым верным ответом
+      if (x.ru === correct.ru || x.ko === correct.ko || synonyms(x.ko, correct.ko)) continue; // синоним с тем же переводом был бы вторым верным ответом
       seen.add(kx); out.push(x);
     }
     return out;
   }
   const numExplain = (it) => { const S = Numbers.SYSTEMS[it.sys]; const r = S.read(it.n); return `<div class="ex-line"><b>${Numbers.fmt(it.n)}</b> = <span class="ko">${r}</span>${sayBtn(r, 'sm')}</div><div class="ex-ru">${S.title}: ${S.use}</div><div class="ex-rule"><button type="button" class="link" data-rule="numbers">Как устроены числа →</button></div>`; };
-  const RULE_NAME = { topic: '은/는', copula: '이에요/예요', yesno: '네/아니요', subject: '이/가', neg: '이/가 아니에요' };
+  const RULE_NAME = { topic: '은/는', copula: '이에요/예요', yesno: '네/아니요', subject: '이/가', neg: '이/가 아니에요', counters: 'о счётных словах', liaison: 'чтения патчима', about: '«Рассказ о человеке»' };
   const ruleBtn = (id) => `<button type="button" class="link" data-rule="${id}">Правило${RULE_NAME[id] ? ' ' + RULE_NAME[id] : ''} →</button>`;
   const entryExplain = (e) => `<div class="ex-line"><span class="ko">${esc(e.ko)}</span>${UI.rr(e.ko)}${sayBtn(e.ko, 'sm')}${UI.pic(e.ko, 'sm')}</div><div class="ex-ru">${esc(e.ru)}</div>${UI.note(e.ko)}`;
+  const joinExplain = (full, ru, subj, w) => `<div class="ex-line"><span class="ko">${esc(full)}</span>${sayBtn(full, 'sm')}</div><div class="ex-ru">${esc(ru)}</div><div class="ex-ru"><span class="ko">${esc(subj)}</span> → <b class="ko">${H.subject(subj)}</b>, <span class="ko">${esc(w)}</span> → <b class="ko">${H.copula(w)}</b></div><div class="row">${ruleBtn('subject')}${ruleBtn('copula')}</div>`;
+  const cntExplain = (c, n) => { const r = Story.counted(n, c), C = Story.COUNTERS[c]; return `<div class="ex-line">${esc(C.ru(n))} = <span class="ko">${r}</span>${sayBtn(r, 'sm')}</div><div class="ex-ru"><span class="ko">${c}</span> — ${C.about}${c === '월' && (n === 6 || n === 10) ? ', здесь исключение' : ', число китайско-корейское'}</div>${ruleBtn('counters')}`; };
+  const phoneExplain = (p) => { const r = Story.phoneKo(p); return `<div class="ex-line"><b>${p}</b> = <span class="ko">${r}</span>${sayBtn(r.replace(/ /g, ', '), 'sm')}</div>${ruleBtn('counters')}`; };
   // Знаки препинания в вариантах и плашках подсказывали ответ (вопрос — тот, что с «?», плашка с точкой — последняя)
   const bare = (s) => s.replace(/[.,!?…]/g, '').replace(/\s+/g, ' ').trim();
   const tail = (s) => s.replace(/[.?!…]+$/, '');
@@ -579,6 +632,66 @@
         options: ['이', '가'].map((x) => ({ text: x, ok: x === ok, ko: true })), sayAfter: full,
         explain: `<div class="ex-line">${esc(e.ko)} кончается на ${H.hasBatchim(e.ko) ? 'согласную → <b>이</b>' : 'гласную → <b>가</b>'}</div><div class="ex-line"><span class="ko">${esc(full)}</span>${sayBtn(full, 'sm')}</div>${ruleBtn('subject')}` };
     },
+    'neg-type'(it) {
+      const e = it.entry, asked = pick(negPeers(e)), cop = (w) => w + H.copula(w), question = cop(asked.ko) + '?';
+      const right = `${asked.ko}${H.subject(asked.ko)} 아니에요. ${cop(e.ko)}.`;
+      return { kind: 'type', label: 'Напиши полный ответ «нет»', autoplay: question,
+        prompt: `<div class="hint">Перед тобой: <b>${esc(shortRu(e.ru))}</b> <span class="ko">(${esc(e.ko)})</span></div><div class="q-ko md">${esc(question)}</div>${sayBtn(question)}<div class="hint">Два предложения: это не … Это …</div>`,
+        answer: '아니요, ' + right, accept: [right], sayAfter: '아니요, ' + right,
+        explain: `<div class="ex-line"><span class="ko">아니요, ${esc(right)}</span>${sayBtn('아니요, ' + right, 'sm')}</div><div class="ex-ru">Нет, это не ${esc(shortRu(asked.ru))}. Это ${esc(shortRu(e.ru))}.</div><div class="row">${ruleBtn('neg')}${ruleBtn('copula')}</div>` };
+    },
+    join(it) {
+      const e = it.entry, { subj, ru } = joinPair(e), a = H.subject(subj), b = H.copula(e.ko);
+      const badA = a === '이' ? '가' : '이', badB = b === '이에요' ? '예요' : '이에요', full = `${subj}${a} ${e.ko}${b}.`;
+      return { kind: 'choice', label: 'Соедини через 이/가', prompt: `<div class="pair-words"><span>${esc(subj)}</span><span>${esc(e.ko)}</span></div><div class="hint">${esc(ru)}</div>`,
+        options: shuffle([[a, b], [badA, b], [a, badB], [badA, badB]].map(([x, y]) => ({ text: `${subj}${x} ${e.ko}${y}`, ok: x === a && y === b, ko: true }))), sayAfter: full,
+        explain: joinExplain(full, ru, subj, e.ko) };
+    },
+    'join-type'(it) {
+      const e = it.entry, { subj, ru } = joinPair(e), full = `${subj}${H.subject(subj)} ${e.ko}${H.copula(e.ko)}.`;
+      return { kind: 'type', label: 'Составь предложение с 이/가', prompt: `<div class="pair-words"><span>${esc(subj)}</span><span>${esc(e.ko)}</span></div><div class="hint">${esc(ru)}</div>`,
+        answer: full, sayAfter: full, explain: joinExplain(full, ru, subj, e.ko) };
+    },
+    pron(it) {
+      const e = it.entry, L = liaison(e);
+      return { kind: 'choice', label: 'Как это читается?', prompt: `<div class="q-ko">${esc(L.form)}</div><div class="hint">${esc(shortRu(e.ru))}</div>`,
+        options: shuffle([L.right, ...shuffle(L.wrong).slice(0, 3)]).map((x) => ({ text: `[${x}]`, ok: x === L.right, ko: true })), sayAfter: L.form,
+        explain: `<div class="ex-line"><span class="ko">${esc(L.form)} → [${esc(L.right)}]</span>${sayBtn(L.form, 'sm')}</div><div class="ex-ru"><b class="ko">${L.jong}</b> из <span class="ko">${L.syl}</span> переходит в следующий слог: он начинается с немой ㅇ</div>${ruleBtn('liaison')}` };
+    },
+    counter(it) {
+      const C = Story.COUNTERS[it.c], n = C.gen(), right = Story.counted(n, it.c);
+      return { kind: 'choice', label: 'Как сказать по-корейски?', prompt: `<div class="q-ru">${esc(C.ru(n))}</div>`,
+        options: shuffle([right, ...Story.countedWrong(n, it.c)]).map((x) => ({ text: x, ok: x === right, ko: true })), sayAfter: right, explain: cntExplain(it.c, n) };
+    },
+    'counter-type'(it) {
+      const C = Story.COUNTERS[it.c], n = C.gen(), right = Story.counted(n, it.c);
+      return { kind: 'type', label: 'Напиши по-корейски, число словами', prompt: `<div class="q-ru">${esc(C.ru(n))}</div>`,
+        answer: right, accept: it.c === '세' ? [Story.salAge(n)] : it.c === '원' && n >= 10000 && n < 20000 ? ['일' + right] : [], sayAfter: right, explain: cntExplain(it.c, n) };
+    },
+    'phone-listen'(it) {
+      const say = Story.phoneKo(it.phone).replace(/ /g, ', ');
+      return { kind: 'type', digits: true, label: 'Запиши номер цифрами', autoplay: say, prompt: listenBtns(say, 'Нажми, чтобы послушать ещё раз'), answer: it.phone, explain: phoneExplain(it.phone) };
+    },
+    'phone-read'(it) {
+      return { kind: 'type', digits: true, label: 'Запиши номер цифрами', prompt: `<div class="q-ko md">${Story.phoneKo(it.phone)}</div>`, answer: it.phone, explain: phoneExplain(it.phone) };
+    },
+    'phone-write'(it) {
+      const [ko, ...accept] = Story.phoneAlt(it.phone);
+      return { kind: 'type', label: 'Напиши номер хангылем', prompt: `<div class="q-num phone">${it.phone}</div><div class="hint">По одной цифре, ноль — 공</div>`, answer: ko, accept, sayAfter: ko.replace(/ /g, ', '), explain: phoneExplain(it.phone) };
+    },
+    // Одно предложение из рассказа о человеке: весь русский текст на экране, уже написанное — по-корейски
+    story(it) {
+      const l = it.lines[it.i];
+      return { kind: 'type', label: 'Переведи рассказ на корейский',
+        prompt: `<div class="story">${it.lines.map((x, k) => `<p class="${k < it.i ? 'past' : k === it.i ? 'cur' : 'next-l'}">${k < it.i ? `<span class="ko">${esc(x.ko)}</span>` : esc(x.ru).replace(/[\d-]{6,}/, '<span class="nobr">$&</span>')}</p>`).join('')}</div>
+          <details class="show-text"><summary>Слова</summary>${l.words.map(([ko, ru]) => `<div><span class="ko">${esc(ko)}</span> — ${esc(ru)}</div>`).join('')}</details>`,
+        answer: l.ko, accept: l.accept, sayAfter: l.ko,
+        explain: `<div class="ex-line"><span class="ko">${esc(l.ko)}</span>${sayBtn(l.ko, 'sm')}</div><div class="ex-ru">${esc(l.ru)}</div><div class="row">${ruleBtn('about')}${['age', 'home', 'room', 'phone'].includes(l.id) ? ruleBtn('counters') : ''}</div>` };
+    },
+    'num-digits'(it) {
+      const S = Numbers.SYSTEMS[it.sys];
+      return { kind: 'type', digits: true, label: 'Запиши число цифрами', autoplay: S.read(it.n), prompt: listenBtns(S.read(it.n), S.title), answer: String(it.n), explain: numExplain(it) };
+    },
     neg(it) {
       // «Перед тобой стул. 책상이에요?» — 아니요, 책상이 아니에요. 의자예요.
       const e = it.entry, asked = pick(negPeers(e));
@@ -709,7 +822,7 @@
     },
   };
 
-  const norm = (s) => s.replace(/[\s.,!?·…'"]/g, '');
+  const norm = (s) => s.replace(/[\s.,!?·…'"-]/g, '');
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return n + ' ' + (m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? b : c); };
   // похожесть строк 0..1 (по расстоянию Левенштейна)
   function similar(a, b) {
@@ -722,14 +835,26 @@
     return 1 - prev[n.length] / Math.max(1, m.length, n.length);
   }
 
-  // Слоги ответа по позициям: где ошибся — красным, чего не хватает — пустой клеткой
+  // Слоги ответа и образца рядом: пропущенный или лишний слог сдвигает остальные, поэтому сначала выравниваем
+  // (по расстоянию Левенштейна), иначе после одной пропущенной буквы красным было бы всё до конца.
+  function align(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i ? (j ? 0 : i) : j)));
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    const out = [];
+    for (let i = a.length, j = b.length; i || j;) {
+      if (i && j && d[i][j] === d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) out.unshift([a[--i], b[--j]]);
+      else if (j && d[i][j] === d[i][j - 1] + 1) out.unshift([undefined, b[--j]]);
+      else out.unshift([a[--i], undefined]);
+    }
+    return out;
+  }
+  // Где ошибся — красным, чего не хватает — пустой клеткой
   function diffHtml(typed, answer, mineLabel = 'ты написал') {
-    const a = [...norm(typed)], b = [...norm(answer)];
-    const n = Math.max(a.length, b.length);
-    const mine = Array.from({ length: n }, (_, i) => a[i] === undefined ? '<span class="cell miss">·</span>'
-      : `<span class="cell ${a[i] === b[i] ? '' : 'bad'}">${esc(a[i])}</span>`).join('');
-    const right = b.map((c, i) => `<span class="cell ${a[i] === c ? '' : 'bad'}">${esc(c)}</span>`).join('');
-    return `<div class="diff"><div class="diff-row"><span>${mineLabel}</span><span class="cells">${mine}</span></div><div class="diff-row"><span>правильно</span><span class="cells">${right}</span></div></div>`;
+    const pairs = align([...norm(typed)], [...norm(answer)]);
+    const cell = (x, same) => (x === undefined ? '<span class="cell miss">·</span>' : `<span class="cell ${same ? '' : 'bad'}">${esc(x)}</span>`);
+    // предложение в строку не помещается: столбики «написал / правильно» переносятся целиком
+    if (pairs.length > 8) return `<div class="diff long"><div class="muted xs">сверху — ${mineLabel}, снизу — правильно</div><div class="diff-cols">${pairs.map(([x, y]) => `<span class="diff-col">${cell(x, x === y)}${cell(y, x === y)}</span>`).join('')}</div></div>`;
+    return `<div class="diff"><div class="diff-row"><span>${mineLabel}</span><span class="cells">${pairs.map(([x, y]) => cell(x, x === y)).join('')}</span></div><div class="diff-row"><span>правильно</span><span class="cells">${pairs.map(([x, y]) => cell(y, x === y)).join('')}</span></div></div>`;
   }
 
   // ---------- экран тренировки ----------
@@ -746,6 +871,7 @@
         : filter.intro ? 'Сначала напиши, как тебя зовут, на странице «Расскажи о себе».'
         : filter.hard ? 'Трудных слов нет: трудным считается слово, в котором ошибся хотя бы 3 раза.'
         : mode === 'speak' && !micSupported() ? 'Этот браузер не умеет распознавать речь. Попробуй Chrome на компьютере или Android.'
+        : mode === 'story' ? 'Рассказ о человеке открывается с урока 8: там возраст, этаж и номер телефона.'
         : MODES[mode].tts && !TTS.available() ? 'Для аудирования нужен корейский голос. Как его включить — в «Настройках».'
         : 'Для этого режима пока нет материала в выбранных уроках.';
       root.innerHTML = `<section class="empty">${why}<br><a class="btn" href="#/practice">Назад</a></section>`;
@@ -758,7 +884,7 @@
     // в «5 минутах» карточек нет — новые слова туда идут, только если больше нечего
     const left = Math.max(0, Store.settings().newPerDay - Store.newToday());
     const newLeft = isTest || filtered ? Infinity : isTimed ? 0 : Math.min(left, Math.ceil(Store.settings().sessionLen / 2));
-    const queue = mode === 'dialog' ? dialogQueue(nums) : choose(pool, isTest ? TEST_LEN : isTimed ? 80 : filtered ? Math.min(pool.length, FILTER_LEN) : Store.settings().sessionLen, isTimed ? 'mix' : mode, newLeft);
+    const queue = mode === 'dialog' ? dialogQueue(nums) : mode === 'story' ? Story.queue(nums) : choose(pool, isTest ? TEST_LEN : isTimed ? 80 : filtered ? Math.min(pool.length, FILTER_LEN) : Store.settings().sessionLen, isTimed ? 'mix' : mode, newLeft);
     const introduced = new Set();
     const introOk = !['cards', 'test', 'mistakes', 'timed'].includes(mode);
     const retried = new Set(), stored = new Set();
@@ -892,23 +1018,29 @@
     }
 
     function renderType() {
-      const kbOn = Store.settings().keyboard;
-      $body.innerHTML = head() + `<form class="type-form"><input class="type-in" lang="ko" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="한글로…" ${kbOn ? 'inputmode="none"' : ''}>${kbOn ? '' : '<button class="btn">Проверить</button>'}</form>
-        <div class="hint"><button type="button" class="link show-hint">Подсказка: первый слог</button>${matchMedia('(pointer: fine)').matches ? ' · можно печатать с клавиатуры: gkrtod → 학생' : ''}</div>`;
+      const num = !!q.digits, kbOn = Store.settings().keyboard && !num; // ответ цифрами — обычной цифровой клавиатурой
+      const long = [...norm(q.answer)].length > 9;
+      $body.innerHTML = head() + `<form class="type-form"><input class="type-in ${long ? 'long' : ''}" ${num ? 'inputmode="numeric" placeholder="123…"' : `lang="ko" placeholder="한글로…" ${kbOn ? 'inputmode="none"' : ''}`} autocomplete="off" autocapitalize="off" spellcheck="false">${kbOn ? '' : '<button class="btn">Проверить</button>'}</form>
+        <div class="hint type-note">${num ? '' : `<button type="button" class="link show-hint">Подсказка: первый слог</button>${matchMedia('(pointer: fine)').matches ? ' · можно печатать с клавиатуры: gkrtod → 학생' : ''}`}</div>`;
       const f = $body.querySelector('form'), inp = $body.querySelector('input');
-      Keyboard.attach($body, inp, () => f.requestSubmit(), kbOn);
+      if (!num) Keyboard.attach($body, inp, () => f.requestSubmit(), kbOn);
       setTimeout(() => inp.focus({ preventScroll: true }), 50);
-      $body.querySelector('.show-hint').addEventListener('click', (e) => { e.target.textContent = 'Начинается с: ' + [...q.answer][0]; });
+      $body.querySelector('.show-hint')?.addEventListener('click', (e) => { e.target.textContent = 'Начинается с: ' + [...q.answer][0]; });
       f.addEventListener('submit', (e) => {
         e.preventDefault(); if (answered) return;
-        const v = inp.value.trim(); if (!v) return; q.given = v;
+        const v = inp.value.trim(); if (!v) return;
+        // не тот вид записи — не ошибка: просим переписать
+        if (num ? !/\d/.test(v) : /\d/.test(v)) { $body.querySelector('.type-note').textContent = num ? 'Здесь нужны цифры: 010…' : 'Число напиши словами, хангылем.'; return; }
+        q.given = v;
+        const same = num ? (a) => a.replace(/\D/g, '') === v.replace(/\D/g, '') : (a) => norm(a) === norm(v);
         // другой верный вариант: слово с тем же переводом или звучащее так же (в диктанте)
-        const alt = (q.accept || []).find((a) => norm(a) === norm(v));
-        const ok = norm(v) === norm(q.answer) || !!alt;
+        const alt = (q.accept || []).find(same);
+        const ok = same(q.answer) || !!alt;
         inp.disabled = true; inp.classList.add(ok ? 'right' : 'wrong');
-        $body.querySelector('.type-form + .hint')?.remove();
-        if (alt) q.explain = `<div class="ex-ru">Засчитано: <span class="ko">${esc(alt)}</span> тоже подходит, здесь имелось в виду</div>` + q.explain;
-        if (!ok) q.explain = diffHtml(v, q.answer) + q.explain;
+        $body.querySelector('.type-note')?.remove();
+        if (alt && !same(q.answer)) q.explain = `<div class="ex-ru">Засчитано: <span class="ko">${esc(alt)}</span> тоже подходит, здесь имелось в виду</div>` + q.explain;
+        // ошибку показываем относительно ближайшего из верных вариантов: в предложении их бывает много
+        if (!ok) q.explain = diffHtml(v, [q.answer, ...(q.accept || [])].map((a) => [a, similar(norm(a), norm(v))]).reduce((x, y) => (y[1] > x[1] ? y : x))[0]) + q.explain;
         done(ok);
       });
     }
@@ -1089,6 +1221,7 @@
         <div class="stamp lg"><span>${stampText}</span></div>
         <div class="score">${pct}%</div>${testNote}${isTimed ? `<p class="muted">За 5 минут: ${plural(results.length, 'ответ', 'ответа', 'ответов')}${timedBest ? (results.length > timedBest ? ' — новый рекорд' : ` · рекорд ${timedBest}`) : ''}</p>` : ''}
         <p class="muted">${right} из ${total} верно с первого раза · всего ответов: ${results.length}</p>
+        ${mode === 'story' && queue[0] ? `<div class="card story-done"><h2 class="h">Весь рассказ</h2>${queue[0].lines.map((l) => `<p><span class="ko">${esc(l.ko)}</span><span class="muted sm">${esc(l.ru)}</span></p>`).join('')}${sayBtn(queue[0].lines.map((l) => l.ko).join(' '))}</div>` : ''}
         ${mistakes.length ? `<div class="card"><h2 class="h">Стоит повторить</h2>${mistakes.map((r) => `<div class="mist">${r.q.explain || (r.q.entry ? `<span class="ko">${esc(r.q.entry.ko)}</span> — ${esc(r.q.entry.ru)}` : '')}</div>`).join('')}</div>` : ''}
         <div class="row"><a class="btn" href="${again}&r=${Date.now()}">Ещё раз</a><a class="btn ghost" href="#/">На главную</a></div>
       </section>`;

@@ -31,7 +31,7 @@ vm.createContext(ctx);
 const run = (f) => vm.runInContext(read(f), ctx, { filename: f });
 run('data/index.js');
 run('data/pictures.js');
-['hangul', 'store', 'tts', 'ui', 'keyboard', 'numbers', 'data', 'practice'].forEach((f) => run(`app/${f}.js`));
+['hangul', 'store', 'tts', 'ui', 'keyboard', 'numbers', 'data', 'story', 'practice'].forEach((f) => run(`app/${f}.js`));
 
 const errors = new Set();
 const ROUNDS = 6; // вопросы случайные: каждый генерируем несколько раз
@@ -68,6 +68,19 @@ const ROUNDS = 6; // вопросы случайные: каждый генер�
   for (const mode of ['read', 'mix']) {
     const ks = Practice.buildPool(mode, nums).map((it) => it.key + '|' + it.types.join());
     ks.filter((k, i) => ks.indexOf(k) !== i).forEach((k) => errors.add(`${mode}: ключ задания повторяется ${k.split('|')[0]}`));
+  }
+  // Рассказы о человеке: анкеты уроков и 300 придуманных собираются без пустых мест, образцы проходят проверку ввода
+  const { Story, Hangul } = ctx;
+  for (const p of [...DB.lessons.flatMap((l) => l.stories || []), ...Array.from({ length: 300 }, () => Story.random())]) {
+    let lines;
+    try { lines = Story.build(p); } catch (e) { errors.add(`рассказ ${p.name[0]}: ${e.message}`); continue; }
+    for (const l of lines) {
+      const all = [l.ru, l.ko, ...l.accept, ...l.words.flat()].join(' ');
+      if (/undefined|null|NaN|\[object/.test(all)) errors.add(`рассказ ${p.name[0]} ${l.id}: пустое место — ${l.ru} / ${l.ko}`);
+      if (/\d/.test(l.ko)) errors.add(`рассказ ${p.name[0]} ${l.id}: цифры в ответе ${l.ko}`);
+      const m = l.ko.match(/(.)(이에요|예요)\.$/);
+      if (!m || Hangul.copula(m[1]) !== m[2]) errors.add(`рассказ ${p.name[0]} ${l.id}: окончание ${l.ko}`);
+    }
   }
   // Тексты для чтения: каждое слово находится в словаре (или в names текста) и пройдено не позже урока текста
   const seenIds = new Set();

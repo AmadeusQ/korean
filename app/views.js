@@ -208,6 +208,7 @@
       return `<div class="card"><h3>Что прошли</h3><ul class="topics">${l.topics.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
         ${l.notes?.length ? `<div class="card note"><h3>Запомнить</h3>${l.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
         ${l.number === Practice.introLesson() ? `<div class="card"><h3>Расскажи о себе</h3><p class="sm">Впиши своё имя, страну и профессию — получится твой 자기소개, его можно собирать из плашек и повторять вслух.</p><a class="link" href="#/intro">Составить рассказ о себе →</a></div>` : ''}
+        ${l.stories?.length ? `<div class="card"><h3>Домашнее задание</h3><p class="sm">Переведи рассказы о людях на корейский, по одному предложению: имя, профессия, возраст, этаж, комната, телефон. После рассказов из задания приложение придумывает новые.</p><a class="link" href="#/practice/story?l=${l.number}">Переводить рассказы →</a></div>` : ''}
         ${units.length ? `<div class="card"><h3>Хангыль в этом уроке</h3><div class="chips">${units.map((u) => `<span class="chip">${u.title}</span>`).join('')}</div><a class="link" href="#/hangul">Открыть таблицу хангыля →</a></div>` : ''}
         <h2 class="h">Как тренировать</h2>${modeGrid([l.number])}
         <p class="muted xs report">Нашёл ошибку в уроке? <button type="button" class="link" data-report="${l.number}">Напиши об этом</button>.</p>`;
@@ -496,6 +497,8 @@
       : it.sys ? `числа: ${esc(Numbers.SYSTEMS[it.sys].title)}, ${it.n <= 10 ? 'до 10' : it.n < 100 ? 'до 100' : 'от 100'}`
       : it.target ? `пропись <span class="ko">${esc(it.target)}</span>`
       : it.jamo ? `буква <span class="ko">${esc(it.jamo)}</span>` : it.line ? `<span class="ko">${esc(it.line.ko)}</span>`
+      : it.lines ? `рассказ о человеке: ${Story.PARTS[it.lines[it.i].id]}` : it.phone ? `номер телефона: ${{ listen: 'на слух', read: 'прочитать', write: 'написать' }[it.key.slice(3)]}`
+      : it.c ? `счётное слово <span class="ko">${esc(it.c)}</span> — ${esc(Story.COUNTERS[it.c].about)}`
       : it.p ? `<span class="ko">${esc(it.p.ko)} … ${esc(it.jb.ko)}</span>`
       : it.fact ? `<span class="ko">${esc(it.fact.ko)}</span> — верно или нет` : it.rq ? esc(it.rq.q) : it.dlg ? `<span class="ko">${esc(it.dlg.lines[it.i].ko)}</span>` : esc(it.key);
     const q = String(nums) === String(DB.openNums()) ? '' : `?l=${nums.join(',')}`;
@@ -609,7 +612,7 @@
 
   // ---------- Прогресс ----------
   // Что считается каким разделом (по началу ключа задания)
-  const PART = [['w', 'Слова и фразы'], ['j b', 'Хангыль'], ['g', 'Грамматика'], ['build cloze tr dl rd tf shadow', 'Предложения и тексты'], ['txt', 'Чтение вслух'], ['num', 'Числа'], ['write speak', 'Прописи и произношение']];
+  const PART = [['w', 'Слова и фразы'], ['j b', 'Хангыль'], ['g', 'Грамматика'], ['build cloze tr st dl rd tf shadow', 'Предложения и тексты'], ['txt', 'Чтение вслух'], ['num ph', 'Числа'], ['write speak', 'Прописи и произношение']];
   function progress(root) {
     const days = Store.lastDays(30), goal = Store.settings().dailyGoal;
     const top = Math.max(goal, ...days.map((d) => d.n), 1);

@@ -24,7 +24,7 @@ for (const f of files) {
 const WORD_C = ['Люди', 'Профессии', 'Страны', 'Еда', 'Вещи', 'Места', 'Природа', 'Животные', 'Тело', 'Время', 'Действия', 'Описание', 'Числа', 'Служебные'];
 const T = ['v', 'adv', 'pron', 'excl', 'cnt', 'suf', 'num'];
 const HANGUL = ['vowels1', 'consonants1', 'vowels2', 'consonants2', 'batchim', 'names'];
-const GRAMMAR = ['copula', 'topic', 'yesno', 'subject', 'neg', 'sino']; // известные id: у каждого свой генератор упражнений (sino — числа)
+const GRAMMAR = ['copula', 'topic', 'yesno', 'subject', 'neg', 'sino', 'counters', 'liaison', 'about']; // известные id: у каждого свой генератор упражнений (sino — числа)
 const hasKo = (s) => /[가-힣]/.test(s);
 const sentences = (s) => (s.match(/[^.?!]+[.?!]*/g) || []).map((x) => x.trim()).filter(Boolean);
 
@@ -40,10 +40,11 @@ for (const l of lessons) {
   for (const k of ['title', 'source']) if (!l[k]) err(at, `нет поля ${k}`);
   if (!Array.isArray(l.topics) || !l.topics.length) warn(at, 'пустой topics');
   (l.hangul || []).forEach((u) => HANGUL.includes(u) || err(at, `неизвестный блок хангыля «${u}»`));
-  const dir = path.join(root, 'materials', id);
-  if (fs.existsSync(dir)) {
+  for (const [field, name] of [['photos', id], ['homework', id + '-homework']]) {
+    const dir = path.join(root, 'materials', name);
+    if (!fs.existsSync(dir)) continue;
     const n = fs.readdirSync(dir).filter((f) => /^\d\d\.jpg$/.test(f)).length;
-    if (n !== (l.photos || 0)) warn(at, `photos: ${l.photos || 0}, а в materials/${id} фото ${n}`);
+    if (n !== (l[field] || 0)) warn(at, `${field}: ${l[field] || 0}, а в materials/${name} фото ${n}`);
   }
 
   const inLesson = new Set();

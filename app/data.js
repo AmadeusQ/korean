@@ -59,7 +59,8 @@
     },
     allNums: () => [...DB.lessons.map((l) => l.number), ...(Store.custom().length ? [0] : [])],
     lesson: (n) => lessons.find((l) => l.number === +n),
-    photos: (l) => Array.from({ length: l.photos || 0 }, (_, i) => `materials/${l.id}/${String(i + 1).padStart(2, '0')}.jpg`),
+    // страницы урока, за ними домашнее задание (materials/lesson-XX-homework)
+    photos: (l) => [[l.id, l.photos], [l.id + '-homework', l.homework]].flatMap(([dir, n]) => Array.from({ length: n || 0 }, (_, i) => `materials/${dir}/${String(i + 1).padStart(2, '0')}.jpg`)),
     entriesFor: (nums) => DB.entries.filter((e) => e.lessons.some((n) => nums.includes(n))),
     hangulUnits(nums) {
       const set = new Set();
