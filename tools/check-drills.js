@@ -82,6 +82,25 @@ const ROUNDS = 6; // вопросы случайные: каждый генер�
       if (!m || Hangul.copula(m[1]) !== m[2]) errors.add(`рассказ ${p.name[0]} ${l.id}: окончание ${l.ko}`);
     }
   }
+  // верные по смыслу записи, которые ученик может набрать, засчитываются
+  const bareKo = (s) => s.replace(/[\s.]/g, ''), papa = DB.lessons.flatMap((l) => l.stories || []).find((p) => p.name[0] === '웨이린');
+  const okLines = papa ? Story.build(papa).flatMap((l) => [l.ko, ...l.accept]).map(bareKo) : [];
+  if (papa) for (const s of ['저의 아빠는 웨이린이에요', '내 아빠는 웨이린이에요', '우리 아빠 이름이 웨이린이에요', '방 번호는 사백오십삼이에요', '방 번호는 사백오십삼 번이에요', '아빠는 마흔다섯 살이에요'])
+    if (!okLines.includes(bareKo(s))) errors.add(`рассказ: не засчитывается «${s}»`);
+  for (const m of ['test', 'timed']) if (Practice.buildPool(m, nums).some((it) => it.types.includes('story'))) errors.add(`${m}: предложения из рассказа`);
+  const gram = Array.from({ length: 30 }, () => Practice.buildPool('grammar', nums)).flat();
+  if (gram.some((it) => it.types.includes('pron') && ['끝', '밑', '겉'].includes(it.entry.ko))) errors.add('pron: ㄷ/ㅌ перед 이 — другое правило');
+  // «перед тобой форзиция, это цветок?» — да, а не «нет»
+  for (const [a, b] of [['개나리', '꽃'], ['개나리', '나무'], ['바지', '옷'], ['은행원', '회사원']]) for (let r = 0; r < 80; r++)
+    if (/^(?:이에요|예요)\?$/.test(Practice.GEN['neg-type']({ entry: DB.byKo.get(a), key: 'g:neg:' + a }).autoplay.replace(new RegExp('^' + b), ''))) { errors.add(`neg: ${a} и ${b} верны сразу`); break; }
+  // рассказ урока остаётся в очереди, пока не пройден до конца
+  if (papa) {
+    const own = DB.lessons.flatMap((l) => l.stories || []), got = new Set();
+    for (let r = 0; r < 60; r++) got.add(Story.queue(nums)[0].story);
+    if (![...got].every((p) => own.includes(p)) || got.size !== own.length) errors.add('story: непройденные рассказы урока потерялись');
+    own.forEach((p) => Story.finish(p));
+    if (ctx.Store.meta('stories')?.length !== own.length) errors.add('story: пройденные рассказы не запомнились');
+  }
   // Тексты для чтения: каждое слово находится в словаре (или в names текста) и пройдено не позже урока текста
   const seenIds = new Set();
   for (const t of DB.texts(nums)) {

@@ -57,7 +57,9 @@
   }
   // рекорд «Найди пары» в мс: быстрее 3 секунд не бывает, а время из будущего не должно навсегда скрыть напоминание о копии
   const time = (v) => Math.min(num(v), Date.now() + 31 * DAY) || undefined;
-  function cleanMeta(meta) { const m = meta || {}; return { matchBest: num(m.matchBest) ? int(m.matchBest, 3000, 36e5) : undefined, timedBest: int(m.timedBest, 0, 1e4) || undefined, backupAt: time(m.backupAt), backupHide: time(m.backupHide), intro: cleanIntro(m.intro) }; }
+  // пройденные рассказы из уроков: номера телефонов из анкет
+  const cleanStories = (v) => { const a = [...new Set(Array.isArray(v) ? v : [])].filter((x) => typeof x === 'string' && /^[\d-]{5,20}$/.test(x)).slice(0, 300); return a.length ? a : undefined; };
+  function cleanMeta(meta) { const m = meta || {}; return { matchBest: num(m.matchBest) ? int(m.matchBest, 3000, 36e5) : undefined, timedBest: int(m.timedBest, 0, 1e4) || undefined, backupAt: time(m.backupAt), backupHide: time(m.backupHide), intro: cleanIntro(m.intro), stories: cleanStories(m.stories) }; }
   function cleanSettings(s) {
     const d = empty().settings, x = Object.assign({}, d, s || {});
     return { rate: Math.min(1.5, Math.max(0.5, num(x.rate) || d.rate)), dailyGoal: int(x.dailyGoal, 5, 300), newPerDay: int(x.newPerDay, 3, 100), sessionLen: [10, 15, 25].includes(+x.sessionLen) ? +x.sessionLen : 15, romanize: !!x.romanize, typing: !!x.typing, keyboard: !!x.keyboard, theme: ['auto', 'light', 'dark'].includes(x.theme) ? x.theme : 'auto' };
@@ -191,6 +193,7 @@
       // рекорды: в «Найди пары» лучше меньшее время, в «5 минутах» — больше ответов
       const om = other.meta; state.meta = state.meta || {};
       if (om.matchBest && (!state.meta.matchBest || om.matchBest < state.meta.matchBest)) state.meta.matchBest = om.matchBest;
+      if (om.stories) state.meta.stories = cleanStories([...(state.meta.stories || []), ...om.stories]);
       if (om.timedBest && om.timedBest > (state.meta.timedBest || 0)) state.meta.timedBest = om.timedBest;
       save();
     },

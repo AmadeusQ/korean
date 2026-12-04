@@ -132,7 +132,7 @@
 
   function modeGrid(nums) {
     const q = String(nums) === String(DB.openNums()) ? '' : `?l=${nums.join(',')}`;
-    return `<div class="modes">${Object.entries(Practice.MODES).filter(([, m]) => !m.hidden).map(([k, m]) => {
+    return `<div class="modes">${Object.entries(Practice.MODES).filter(([k, m]) => !m.hidden && (k !== 'story' || Story.open(nums))).map(([k, m]) => {
       const why = m.tts && !TTS.available() ? 'нужен корейский голос' : m.mic && !Practice.micSupported() ? 'браузер не распознаёт речь' : '';
       return `<a class="mode ${why ? 'off' : ''}" href="#/practice/${k}${q}" data-mode="${k}"><span class="mode-ex serif">${m.ex}</span><span class="mode-t"><b>${m.title}</b><span>${why || m.desc}</span></span><span class="arr">→</span></a>`;
     }).join('')}</div>`;

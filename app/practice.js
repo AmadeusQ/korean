@@ -39,7 +39,7 @@
   // Не противопоставляем и то, что может быть верно сразу: 아빠 и 아버지, 엄마 и 여자.
   const SAME = [['아빠', '아버지'], ['엄마', '어머니']], SEX = ['남자', '여자'];
   const synonyms = (a, b) => SAME.some((g) => g.includes(a) && g.includes(b));
-  const GENERAL = { 옷: ['바지', '치마', '티셔츠', '한복'], 요리: null, 맛: null, 메뉴: null, 아이: null }; // общее слово: юбка — тоже одежда (null — не противопоставляем ничему)
+  const GENERAL = { 옷: ['바지', '치마', '티셔츠', '한복'], 꽃: ['개나리'], 나무: ['개나리'], 빵: ['케이크'], 회사원: ['은행원', '개발자', '기자'], 요리: null, 맛: null, 메뉴: null, 아이: null }; // общее слово: юбка — тоже одежда (null — не противопоставляем ничему)
   const general = (a, b) => a in GENERAL && (!GENERAL[a] || GENERAL[a].includes(b));
   const compatible = (a, b) => synonyms(a, b) || SEX.includes(a) !== SEX.includes(b) || general(a, b) || general(b, a);
   function negPeers(e) {
@@ -60,7 +60,7 @@
     const form = !e.t && H.hasBatchim(e.ko) ? e.ko + '이에요' : e.ko, s = [...form].map(H.decompose);
     if (s.some((d) => !d)) return null;
     const i = s.findIndex((d, k) => d.jong && !'ㅇㅎㄳㄵㄶㄺㄻㄼㄽㄾㄿㅀㅄ'.includes(d.jong) && s[k + 1]?.cho === 'ㅇ');
-    if (i < 0) return null;
+    if (i < 0 || ('ㄷㅌ'.includes(s[i].jong) && s[i + 1].jung === 'ㅣ')) return null; // 끝이에요 [끄치에요]: согласная меняется, это другое правило
     const right = H.pron(form), r = [...right].map(H.decompose), snd = H.JONG_SOUND[s[i].jong];
     const alt = (jong, cho) => r.map((d, k) => H.compose(k === i + 1 ? cho : d.cho, d.jung, k === i ? jong : d.jong)).join('');
     // без перехода, переход звука вместо буквы (옷이 → [오디]), согласная пропала, согласная удвоилась
@@ -83,7 +83,8 @@
 
   function buildPool(mode, nums) {
     if (mode === 'mistakes') return Store.keys().filter(isMistake).map((k) => resolveKey(k, nums)).filter(Boolean);
-    if (mode === 'test') return buildPool('mix', nums);
+    // предложение из середины рассказа длинное и без рассказа непонятно: не для контрольной и не на скорость
+    if (mode === 'test' || mode === 'timed') return buildPool('mix', nums).filter((it) => !it.types.includes('story'));
     if (mode === 'write') {
       const J = unlocked(nums); const out = [];
       [...J.vowels, ...J.cons].forEach((j) => out.push({ group: 'write', key: 'write:j:' + j, types: ['write'], target: j, jamo: true }));
@@ -107,7 +108,6 @@
     if (mode === 'read') return readItems(nums);
     if (mode === 'story') return Story.pool(nums);
     if (mode === 'phone') return Array.from({ length: 12 }, () => phoneItems()).flat();
-    if (mode === 'timed') return buildPool('mix', nums);
     if (mode === 'match') return buildPool('words', nums).filter((it) => it.entry.kind === 'word' && [...it.entry.ko].length <= 6);
     if (mode === 'numwrite') return Numbers.sampleWrite(30).map((n) => ({ ...numItem('s', n), types: ['num-type'] }));
     if (mode === 'numbers') return Numbers.sample('s', 24).map((n) => numItem('s', n));
@@ -1029,8 +1029,8 @@
       f.addEventListener('submit', (e) => {
         e.preventDefault(); if (answered) return;
         const v = inp.value.trim(); if (!v) return;
-        // не тот вид записи — не ошибка: просим переписать
-        if (num ? !/\d/.test(v) : /\d/.test(v)) { $body.querySelector('.type-note').textContent = num ? 'Здесь нужны цифры: 010…' : 'Число напиши словами, хангылем.'; return; }
+        // не тот вид записи — не ошибка: просим переписать (в своём слове цифра может быть и в ответе: 5층)
+        if (num ? !/\d/.test(v) : /\d/.test(v) && !/\d/.test(q.answer)) { $body.querySelector('.type-note').textContent = num ? 'Здесь нужны цифры: 010…' : 'Число напиши словами, хангылем.'; return; }
         q.given = v;
         const same = num ? (a) => a.replace(/\D/g, '') === v.replace(/\D/g, '') : (a) => norm(a) === norm(v);
         // другой верный вариант: слово с тем же переводом или звучащее так же (в диктанте)
@@ -1211,6 +1211,7 @@
       const mistakes = uniqBy(results.filter((r) => !r.ok), (r) => qid(r.q.item));
       const stampText = pct >= 90 ? '참 잘했어요' : pct >= 70 ? '잘했어요' : '힘내요';
       let testNote = '';
+      if (mode === 'story' && queue[0]) Story.finish(queue[0].story);
       const timedBest = Store.meta('timedBest') || 0;
       if (isTimed && results.length > timedBest) Store.setMeta('timedBest', results.length);
       if (isTest && nums.length === 1) {

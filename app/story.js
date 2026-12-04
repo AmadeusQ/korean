@@ -38,6 +38,10 @@
       const other = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((x) => x !== n)).map(month);
       return [...(n === 6 || n === 10 ? [Numbers.sino(n) + '월'] : []), ...other].slice(0, 3);
     }
+    if (c === '원') { // соседняя сумма, ошибка в разряде (천 вместо 만) и чужое счётное слово
+      const unit = n % 1000 ? 100 : 1000, near = n > unit && (n >= 99000 || Math.random() < 0.5) ? n - unit : n + unit;
+      return [`${Numbers.sino(near)} 원`, `${Numbers.sino(n < 10000 ? n * 10 : n / 10)} 원`, `${Numbers.sino(n)} ${pick(['층', '호', '쪽', '세'])}`];
+    }
     const room = (x) => x === '호' || x === '번'; // «комната 305» с 번 — почти верно, такой обманки не даём
     const others = Object.keys(COUNTERS).filter((x) => x !== c && x !== '월' && !(room(x) && room(c)));
     const like = Numbers.near(n, 's'), same = like.filter((x) => String(x).length === String(n).length);
@@ -82,7 +86,7 @@
     const R = RELS[p.rel], sex = p.sex || R.sex, g = (x) => (typeof x === 'string' ? x : x[sex]);
     const [nm, nmRu] = p.name, he = sex === 'm' ? 'Он' : 'Она', him = sex === 'm' ? 'Ему' : 'Ей', his = sex === 'm' ? 'Его' : 'Её';
     const my = R.my || '우리', rels = [p.rel, ...R.alts], land = DB.byKo.get(p.country), jobRu = g(JOBS[p.job]);
-    const full = rels.flatMap((r) => ['우리', '제', '저희'].map((m) => `${m} ${r}`));
+    const full = rels.flatMap((r) => ['우리', '제', '저희', '저의', '내', '나의'].map((m) => `${m} ${r}`));
     const subj = [...rels, ...full, nm, `${nm} 씨`];
     const tops = ['', ...subj.map((s) => top(s) + ' ')]; // «아빠는 …» или без подлежащего
     const poss = ['', ...subj.flatMap((s) => [s + ' ', s + '의 '])]; // «дом папы»
@@ -92,7 +96,7 @@
     const natW = [p.country, land.ru], nat = `${p.country} 사람이에요`;
 
     const out = [line('who', `${sex === 'm' ? 'Мой' : 'Моя'} ${g(R.ru)} — ${nmRu}.`, `${my} ${top(p.rel)} ${cop(nm)}.`,
-      [...full, ...rels].flatMap((s) => [`${top(s)} ${cop(nm)}`, `${s} 이름은 ${cop(nm)}`, `${s}의 이름은 ${cop(nm)}`, `${top(nm)} ${cop(s)}`, `${nm} 씨는 ${cop(s)}`, `이 사람은 ${s} ${cop(nm)}`]),
+      [...full, ...rels].flatMap((s) => [`${top(s)} ${cop(nm)}`, `${s} 이름은 ${cop(nm)}`, `${s}의 이름은 ${cop(nm)}`, `${s} 이름이 ${cop(nm)}`, `${top(nm)} ${cop(s)}`, `${nm} 씨는 ${cop(s)}`, `이 사람은 ${s} ${cop(nm)}`]),
       [[my, my === '우리' ? 'наш, мой (о семье)' : 'мой'], [p.rel, g(R.ru)], [nm, nmRu]])];
     if (p.split) {
       out.push(line('job', `${he} ${jobRu}.`, `${S} ${cop(p.job)}.`, tops.flatMap((t) => jobs.map((j) => t + cop(j))), [[p.job, jobRu]]));
@@ -107,14 +111,14 @@
     out.push(line('home', `${place === '방' ? `${his} комната` : `Дом ${g(R.gen)}`} на ${FLOOR[p.floor]} этаже.`, `${p.rel} ${top(place)} ${cop(fl)}.`,
       poss.flatMap((x) => [`${x}${top(place)} ${cop(fl)}`, `${x}${top(place)} ${fl}에 있어요`]), [[place, place === '방' ? 'комната' : 'дом'], ['층', 'этаж']]));
     out.push(line('room', `Номер комнаты — ${p.room}.`, `방은 ${cop(room)}.`,
-      [cop(room), ...poss.flatMap((x) => ['방은', '방 번호는', '방 호수는', '호수는'].map((w) => `${x}${w} ${cop(room)}`))], [['방', 'комната'], ['호', 'номер комнаты']]));
+      [cop(room), ...poss.flatMap((x) => [...['방은', '방 번호는', '방 호수는', '호수는'].map((w) => `${x}${w} ${cop(room)}`), `${x}방 번호는 ${cop(Numbers.sino(p.room))}`, `${x}방 번호는 ${cop(Numbers.sino(p.room) + ' 번')}`])], [['방', 'комната'], ['호', 'номер комнаты']]));
     out.push(line('phone', `${his} номер телефона — ${p.phone}.`, `전화번호는 ${cop(phones[0])}.`,
       poss.flatMap((x) => phones.map((f) => `${x}전화번호는 ${cop(f)}`)), [['전화번호', 'номер телефона'], ['공', 'ноль']]));
     return out;
   }
 
   const open = (nums) => DB.grammar(nums).some((g) => g.id === 'about');
-  const item = (p, lines, i) => ({ group: 'build', key: 'st:' + lines[i].id, uid: `st:${p.name[0]}:${p.phone}:${i}`, types: ['story'], lines, i });
+  const item = (p, lines, i) => ({ story: p, group: 'build', key: 'st:' + lines[i].id, uid: `st:${p.name[0]}:${p.phone}:${i}`, types: ['story'], lines, i });
   // случайный рассказ и в нём предложение с этим id: для повторения и «Моих ошибок» (прогресс помним по видам предложений)
   function itemFor(id) {
     if (!Object.hasOwn(PARTS, id)) return null; // ключ мог прийти из чужой ссылки переноса
@@ -122,13 +126,18 @@
     const lines = build(p); return item(p, lines, lines.findIndex((l) => l.id === id));
   }
   const pool = (nums) => (open(nums) ? Object.keys(PARTS).map(itemFor) : []);
-  // Очередь режима: один рассказ целиком. Сначала рассказы из уроков (в случайном порядке), дальше придуманные
-  let left = null;
+  // Очередь режима: один рассказ целиком. Сначала рассказы из уроков, пока не пройдены до конца (помним по номеру телефона),
+  // дальше придуманные, а рассказы из уроков — изредка, для повторения
+  const done = () => Store.meta('stories') || [];
   function queue(nums) {
-    if (!left) left = shuffle(DB.lessons.filter((l) => nums.includes(l.number)).flatMap((l) => l.stories || []));
-    const p = left.shift() || random(), lines = build(p);
+    const own = DB.lessons.filter((l) => nums.includes(l.number)).flatMap((l) => l.stories || []), fresh = own.filter((p) => !done().includes(p.phone));
+    const p = fresh.length ? pick(fresh) : own.length && Math.random() < 0.25 ? pick(own) : random(), lines = build(p);
     return lines.map((_, i) => item(p, lines, i));
   }
+  // рассказ переведён до конца
+  function finish(p) {
+    if (DB.lessons.some((l) => l.stories?.includes(p)) && !done().includes(p.phone)) Store.setMeta('stories', [...done(), p.phone]);
+  }
 
-  window.Story = { PARTS, COUNTERS, counted, countedWrong, salAge, phoneKo, phoneAlt, randomPhone, random, build, pool, itemFor, queue, open };
+  window.Story = { PARTS, COUNTERS, counted, countedWrong, salAge, phoneKo, phoneAlt, randomPhone, random, build, pool, itemFor, queue, finish, open };
 })();
