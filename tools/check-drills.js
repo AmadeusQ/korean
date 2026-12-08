@@ -107,7 +107,7 @@ const ROUNDS = 6; // вопросы случайные: каждый генер�
     if (seenIds.has(t.id)) errors.add(`текст ${t.id}: повтор id`); seenIds.add(t.id);
     t.lines.forEach((l) => DB.parseLine(l.ko, t.names).forEach((w) => {
       const where = `текст ${t.id} «${l.ko}»: ${w.text}`;
-      if (!w.entry && !w.name && !w.num) errors.add(`${where} — нет в словаре и в names`);
+      if (!w.entry && !w.name && !w.num && !w.dem) errors.add(`${where} — нет в словаре и в names`);
       else if (w.entry && Math.min(...w.entry.lessons.filter((n) => n > 0)) > t.lesson) errors.add(`${where} — слово из урока ${Math.min(...w.entry.lessons)}, позже текста`);
     }));
   }

@@ -8,4 +8,5 @@ window.LESSON_FILES = [
   'lesson-06',
   'lesson-07',
   'lesson-08',
+  'lesson-09',
 ];

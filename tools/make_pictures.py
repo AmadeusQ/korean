@@ -27,9 +27,12 @@ PICTURES = {
     '라디오': 'radio', '드라마': 'tv', '탈': 'drama', '노래': 'music', '수학': 'calculator',
     '병': 'tabler:bottle', '구두': 'tabler:shoe', '휴지': 'tabler:toilet-paper', '야구': 'tabler:ball-baseball',
     '바지': 'phosphor:pants', '모자': 'phosphor:baseball-cap',
+    '필통': 'pencil-ruler', '핸드폰': 'smartphone', '칠판': 'presentation', '피아노': 'piano', '침대': 'bed', '그림': 'image',
+    '펜': 'pen', '우산': 'umbrella', '사진': 'camera', '신발': 'phosphor:sneaker',
     # места
     '집': 'house', '가게': 'store', '회사': 'building-2', '부엌': 'refrigerator', '주소': 'mailbox', '위치': 'map-pin',
     '나라': 'globe', '서울': 'landmark', '제주도': 'tree-palm', '메뉴': 'scroll-text',
+    '학교': 'school', '도서관': 'library', '백화점': 'tabler:building-store', '피시방': 'gamepad-2',
     # природа и время
     '산': 'mountain', '나무': 'tree-deciduous', '숲': 'trees', '꽃': 'flower', '잎': 'leaf', '불': 'flame',
     '봄': 'sprout', '달': 'moon', '별': 'star', '낮': 'sun', '바다': 'waves', '휴가': 'plane',

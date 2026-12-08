@@ -47,7 +47,7 @@
     return DB.entries.filter((x) => showable(x) && x.lesson <= reach && !x.ko.includes(e.ko) && !e.ko.includes(x.ko) && shortRu(x.ru) !== shortRu(e.ru) && !compatible(x.ko, e.ko) && (e.job ? x.job : !x.job && x.c === e.c));
   }
   // «여기가 교실이에요», «저 사람이 요리사예요»: соединить два слова через 이/가
-  const PLACES = ['교실', '세종학당', '영화관', '식당', '카페', '노래방', '은행', '병원', '회사', '신문사', '가게', '옷 가게', '부엌'];
+  const PLACES = ['교실', '세종학당', '영화관', '식당', '카페', '노래방', '은행', '병원', '회사', '신문사', '가게', '옷 가게', '부엌', '학교', '도서관', '백화점'];
   const joinable = (e) => e.kind === 'word' && (PLACES.includes(e.ko) || !!e.job) && DB.byKo.has('저 사람');
   function joinPair(e) {
     if (e.job) { const s = pick(['이 사람', '저 사람']); return { subj: s, ru: `${s === '이 사람' ? 'Этот' : 'Вон тот'} человек — ${shortRu(e.ru)}.` }; }
@@ -67,6 +67,34 @@
     const wrong = uniqBy([alt(snd, 'ㅇ'), snd !== s[i].jong ? alt('', snd) : '', alt('', 'ㅇ'), alt(snd, r[i + 1].cho)].filter((x) => x && x !== right), (x) => x);
     return { form, right, wrong, jong: s[i].jong, syl: [...form][i] };
   }
+  // 에 있어요 / 없어요: где лежит вещь. Русский текст по падежам: [родительный, творительный, предложный]
+  const SPOTS = { 책상: ['стола', 'столом', 'столе'], 의자: ['стула', 'стулом', 'стуле'], 침대: ['кровати', 'кроватью', 'кровати'], 가방: ['сумки', 'сумкой', 'сумке'],
+    컴퓨터: ['компьютера', 'компьютером', 'компьютере'], 칠판: ['доски', 'доской', 'доске'], 집: ['дома', 'домом', 'доме'], 교실: ['класса', 'классом', 'классе'] };
+  // вещь: [кто/что, кого/чего нет, чей]
+  const THINGS = { 책: ['книга', 'книги', 'чья'], 필통: ['пенал', 'пенала', 'чей'], 시계: ['часы', 'часов', 'чьи'], 핸드폰: ['телефон', 'телефона', 'чей'], 우산: ['зонт', 'зонта', 'чей'],
+    펜: ['ручка', 'ручки', 'чья'], 모자: ['шапка', 'шапки', 'чья'], 공책: ['тетрадь', 'тетради', 'чья'], 사진: ['фотография', 'фотографии', 'чья'], 가방: ['сумка', 'сумки', 'чья'] };
+  const withS = (w) => (/^с[^аеёиоуыэюя]/.test(w) ? 'со ' : 'с ') + w; // со столом, с сумкой
+  const LOC = {
+    위: { ru: (s) => 'на ' + s[2], at: ['책상', '의자', '침대', '컴퓨터', '칠판'] },
+    아래: { ru: (s) => 'под ' + s[1], at: ['책상', '의자', '침대'], same: '밑' },
+    앞: { ru: (s) => 'перед ' + s[1], at: ['책상', '의자', '침대', '칠판', '집'] },
+    뒤: { ru: (s) => 'за ' + s[1], at: ['책상', '의자', '침대', '칠판', '컴퓨터'] },
+    옆: { ru: (s) => 'рядом ' + withS(s[1]), at: ['책상', '의자', '침대', '컴퓨터', '가방'] },
+    안: { ru: (s) => 'в ' + s[2], at: ['가방', '집', '교실'] },
+  };
+  // слова положения сами по себе не бывают «это …» или «… где?»: в упражнения на частицы не берём
+  const SIDES = new Set([...Object.keys(LOC), '밑', '사이', '밖', '오른쪽', '왼쪽']);
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  function locScene(pos) {
+    const spot = pick(LOC[pos].at), thing = pick(Object.keys(THINGS).filter((x) => x !== spot)), no = Math.random() < 0.3;
+    const [nom, gen] = THINGS[thing], where = LOC[pos].ru(SPOTS[spot]);
+    const say = (p, verb = no ? '없어요' : '있어요', sb = H.subject(thing)) => `${thing}${sb} ${spot} ${p}에 ${verb}.`;
+    return { thing, spot, no, say, right: say(pos), ru: no ? `${cap(where)} нет ${gen}.` : `${cap(nom)} ${where}.` };
+  }
+  const locItem = (pos) => ({ group: 'grammar', key: 'g:loc:' + pos, types: typed('loc'), pos });
+  // 이 / 그 / 저: рядом со мной, рядом с собеседником, далеко от обоих
+  const DEM = { 이: 'рядом с тобой', 그: 'рядом с собеседником', 저: 'далеко от вас обоих' };
+  const demItem = (d) => ({ group: 'grammar', key: 'g:dem:' + d, types: ['dem'], d });
   const TEST_LEN = 20, FILTER_LEN = 30; // выборка из словаря: до 30 слов за раз
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const micSupported = () => !!SR;
@@ -149,7 +177,7 @@
     }
     if (['mix', 'grammar'].includes(mode)) {
       const gids = DB.grammar(nums).map((g) => g.id);
-      const nouns = entries.filter((e) => e.kind === 'word' && !e.t);
+      const nouns = entries.filter((e) => e.kind === 'word' && !e.t && !SIDES.has(e.ko));
       const persons = entries.filter((e) => e.p), jobs = entries.filter((e) => e.job);
       if (gids.includes('copula')) shuffle(nouns).slice(0, 25).forEach((e) => add('grammar', 'g:copula:' + e.ko, ['copula'], { entry: e }));
       // 누구예요? / 뭐예요? — с урока, где эти вопросы появились
@@ -165,6 +193,8 @@
         Object.keys(Story.COUNTERS).forEach((c) => pool.push(cntItem(c)));
         pool.push(...phoneItems());
       }
+      if (gids.includes('place')) Object.keys(LOC).forEach((p) => pool.push(locItem(p)));
+      if (gids.includes('this')) Object.keys(DEM).forEach((d) => pool.push(demItem(d)));
       // урок про китайско-корейские числа: немного чисел и в его тренировке
       if (gids.includes('sino')) Numbers.sample('s', 8).forEach((n) => pool.push(numItem('s', n)));
       if (gids.includes('topic')) {
@@ -205,7 +235,7 @@
   const trTypes = () => (Store.settings().typing ? ['translate', 'translate-type'] : ['translate']);
   // Сложность типа задания: 0 — узнать среди вариантов, 1 — выбрать по-корейски или собрать, 2 — написать самому.
   // Новое и слабое чаще спрашиваем полегче, выученное — потруднее: вспомнить сложнее, чем узнать, и запоминается прочнее.
-  const LEVEL = { 'num-type': 2, 'num-digits': 2, 'neg-type': 2, 'join-type': 2, 'counter-type': 2, 'ru-ko': 1, build: 1, translate: 1, sentence: 1, cloze: 1, type: 2, 'translate-type': 2, dictation: 2 };
+  const LEVEL = { 'num-type': 2, 'num-digits': 2, 'neg-type': 2, 'join-type': 2, 'counter-type': 2, 'loc-type': 2, loc: 1, 'ru-ko': 1, build: 1, translate: 1, sentence: 1, cloze: 1, type: 2, 'translate-type': 2, dictation: 2 };
   function pickType(it) {
     if (it.types.length === 1) return it.types[0];
     const b = Store.box(it.key), want = b < 1 ? 0 : b < 3 ? 1 : 2;
@@ -249,6 +279,8 @@
         if (gid === 'join') { const e = word(val); return e && joinable(e) ? { group: 'grammar', key, types: typed('join'), entry: e } : null; }
         if (gid === 'pron') { const e = word(val); return e && liaison(e) ? { group: 'grammar', key, types: ['pron'], entry: e } : null; }
         if (gid === 'cnt') return Object.hasOwn(Story.COUNTERS, val) && DB.grammar(nums).some((g) => g.id === 'counters') ? cntItem(val) : null;
+        if (gid === 'loc') return Object.hasOwn(LOC, val) && DB.grammar(nums).some((g) => g.id === 'place') ? locItem(val) : null;
+        if (gid === 'dem') return Object.hasOwn(DEM, val) && DB.grammar(nums).some((g) => g.id === 'this') ? demItem(val) : null;
         if (gid === 'copula' || gid === 'topic' || gid === 'yesno' || gid === 'subject') { const e = word(val); return e ? { group: 'grammar', key, types: [gid], entry: e } : null; }
         if (gid === 'sent') { const [pk, jk] = val.split('|'); const p = word(pk), jb = word(jk); return p?.p && jb?.job ? { group: 'grammar', key, types: ['sentence'], p, jb } : null; }
         return null;
@@ -446,11 +478,12 @@
     return out;
   }
   const numExplain = (it) => { const S = Numbers.SYSTEMS[it.sys]; const r = S.read(it.n); return `<div class="ex-line"><b>${Numbers.fmt(it.n)}</b> = <span class="ko">${r}</span>${sayBtn(r, 'sm')}</div><div class="ex-ru">${S.title}: ${S.use}</div><div class="ex-rule"><button type="button" class="link" data-rule="numbers">Как устроены числа →</button></div>`; };
-  const RULE_NAME = { topic: '은/는', copula: '이에요/예요', yesno: '네/아니요', subject: '이/가', neg: '이/가 아니에요', counters: 'о счётных словах', liaison: 'чтения патчима', about: '«Рассказ о человеке»' };
+  const RULE_NAME = { topic: '은/는', copula: '이에요/예요', yesno: '네/아니요', subject: '이/가', neg: '이/가 아니에요', counters: 'о счётных словах', liaison: 'чтения патчима', about: '«Рассказ о человеке»', place: '에 있어요/없어요', this: '이/그/저' };
   const ruleBtn = (id) => `<button type="button" class="link" data-rule="${id}">Правило${RULE_NAME[id] ? ' ' + RULE_NAME[id] : ''} →</button>`;
   const entryExplain = (e) => `<div class="ex-line"><span class="ko">${esc(e.ko)}</span>${UI.rr(e.ko)}${sayBtn(e.ko, 'sm')}${UI.pic(e.ko, 'sm')}</div><div class="ex-ru">${esc(e.ru)}</div>${UI.note(e.ko)}`;
   const joinExplain = (full, ru, subj, w) => `<div class="ex-line"><span class="ko">${esc(full)}</span>${sayBtn(full, 'sm')}</div><div class="ex-ru">${esc(ru)}</div><div class="ex-ru"><span class="ko">${esc(subj)}</span> → <b class="ko">${H.subject(subj)}</b>, <span class="ko">${esc(w)}</span> → <b class="ko">${H.copula(w)}</b></div><div class="row">${ruleBtn('subject')}${ruleBtn('copula')}</div>`;
   const cntExplain = (c, n) => { const r = Story.counted(n, c), C = Story.COUNTERS[c]; return `<div class="ex-line">${esc(C.ru(n))} = <span class="ko">${r}</span>${sayBtn(r, 'sm')}</div><div class="ex-ru"><span class="ko">${c}</span> — ${C.about}${c === '월' && (n === 6 || n === 10) ? ', здесь исключение' : ', число китайско-корейское'}</div>${ruleBtn('counters')}`; };
+  const locExplain = (S, pos, same) => `<div class="ex-line"><span class="ko">${esc(S.right)}</span>${sayBtn(S.right, 'sm')}</div><div class="ex-ru">${esc(S.ru)} <span class="ko">${esc(S.spot)} ${pos}</span> — слово положения стоит после предмета${same ? `; можно и <span class="ko">${same}</span>` : ''}. ${S.no ? '<span class="ko">없어요</span> — нет' : '<span class="ko">있어요</span> — есть, находится'}</div><div class="row">${ruleBtn('place')}${ruleBtn('subject')}</div>`;
   const phoneExplain = (p) => { const r = Story.phoneKo(p); return `<div class="ex-line"><b>${p}</b> = <span class="ko">${r}</span>${sayBtn(r.replace(/ /g, ', '), 'sm')}</div>${ruleBtn('counters')}`; };
   // Знаки препинания в вариантах и плашках подсказывали ответ (вопрос — тот, что с «?», плашка с точкой — последняя)
   const bare = (s) => s.replace(/[.,!?…]/g, '').replace(/\s+/g, ' ').trim();
@@ -691,6 +724,30 @@
     'num-digits'(it) {
       const S = Numbers.SYSTEMS[it.sys];
       return { kind: 'type', digits: true, label: 'Запиши число цифрами', autoplay: S.read(it.n), prompt: listenBtns(S.read(it.n), S.title), answer: String(it.n), explain: numExplain(it) };
+    },
+    // «Книга на столе.» → 책이 책상 위에 있어요. Обманки: другое место, чужая частица, 있어요 вместо 없어요
+    loc(it) {
+      const S = locScene(it.pos), same = LOC[it.pos].same;
+      const others = shuffle(Object.keys(LOC).filter((p) => p !== it.pos)).map((p) => S.say(p));
+      const badSb = H.subject(S.thing) === '이' ? '가' : '이';
+      const opts = uniqBy([S.right, S.say(it.pos, undefined, badSb), S.no ? S.say(it.pos, '있어요') : others.pop(), ...others], (x) => x).slice(0, 4);
+      return { kind: 'choice', label: 'Как сказать по-корейски?', prompt: `<div class="q-ru">${esc(S.ru)}</div>`,
+        options: shuffle(opts).map((x) => ({ text: x, ok: x === S.right, ko: true })), sayAfter: S.right, explain: locExplain(S, it.pos, same) };
+    },
+    'loc-type'(it) {
+      const S = locScene(it.pos), same = LOC[it.pos].same, verb = S.no ? '없어요' : '있어요';
+      // 은/는 вместо 이/가, 밑 вместо 아래, место в начале (책상 위에 책이 있어요) и 가방에 без 안 — тоже верно
+      const accept = uniqBy([S.say(it.pos, verb, H.topic(S.thing)), ...(same ? [S.say(same), S.say(same, verb, H.topic(S.thing))] : []),
+        `${S.spot} ${it.pos}에 ${S.thing}${H.subject(S.thing)} ${verb}.`, ...(it.pos === '안' ? [`${S.thing}${H.subject(S.thing)} ${S.spot}에 ${verb}.`] : [])], (x) => x);
+      return { kind: 'type', label: 'Напиши по-корейски', prompt: `<div class="q-ru">${esc(S.ru)}</div>`, answer: S.right, accept, sayAfter: S.right, explain: locExplain(S, it.pos, same) };
+    },
+    // Чья это вещь: 이 책 / 그 책 / 저 책 — по тому, где она
+    dem(it) {
+      const thing = pick(Object.keys(THINGS)), [nom, , whose] = THINGS[thing];
+      const ask = (d) => `${d} ${thing}${H.topic(thing)} 누구 ${thing}${H.copula(thing)}?`, right = ask(it.d);
+      return { kind: 'choice', label: 'Спроси, чья это вещь', prompt: `<div class="q-ru">${cap(whose)} это ${esc(nom)}?</div><div class="hint">${esc(cap(nom))} — ${DEM[it.d]}</div>`,
+        options: Object.keys(DEM).map((d) => ({ text: ask(d), ok: d === it.d, ko: true })), sayAfter: right,
+        explain: `<div class="ex-line"><span class="ko">${esc(right)}</span>${sayBtn(right, 'sm')}</div><div class="ex-ru">${Object.entries(DEM).map(([d, w]) => `<b class="ko">${d}</b> — ${w}`).join(', ')}. <span class="ko">누구 ${esc(thing)}</span> — ${whose} ${esc(nom)}</div>${ruleBtn('this')}` };
     },
     neg(it) {
       // «Перед тобой стул. 책상이에요?» — 아니요, 책상이 아니에요. 의자예요.
