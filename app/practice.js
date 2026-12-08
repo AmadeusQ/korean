@@ -75,7 +75,7 @@
     펜: ['ручка', 'ручки', 'чья'], 모자: ['шапка', 'шапки', 'чья'], 공책: ['тетрадь', 'тетради', 'чья'], 사진: ['фотография', 'фотографии', 'чья'], 가방: ['сумка', 'сумки', 'чья'] };
   const withS = (w) => (/^с[^аеёиоуыэюя]/.test(w) ? 'со ' : 'с ') + w; // со столом, с сумкой
   const LOC = {
-    위: { ru: (s) => 'на ' + s[2], at: ['책상', '의자', '침대', '컴퓨터', '칠판'] },
+    위: { ru: (s) => 'на ' + s[2], at: ['책상', '의자', '침대', '컴퓨터'] }, // 칠판 위 — «над доской», не «на»
     아래: { ru: (s) => 'под ' + s[1], at: ['책상', '의자', '침대'], same: '밑' },
     앞: { ru: (s) => 'перед ' + s[1], at: ['책상', '의자', '침대', '칠판', '집'] },
     뒤: { ru: (s) => 'за ' + s[1], at: ['책상', '의자', '침대', '칠판', '컴퓨터'] },
@@ -281,7 +281,7 @@
         if (gid === 'cnt') return Object.hasOwn(Story.COUNTERS, val) && DB.grammar(nums).some((g) => g.id === 'counters') ? cntItem(val) : null;
         if (gid === 'loc') return Object.hasOwn(LOC, val) && DB.grammar(nums).some((g) => g.id === 'place') ? locItem(val) : null;
         if (gid === 'dem') return Object.hasOwn(DEM, val) && DB.grammar(nums).some((g) => g.id === 'this') ? demItem(val) : null;
-        if (gid === 'copula' || gid === 'topic' || gid === 'yesno' || gid === 'subject') { const e = word(val); return e ? { group: 'grammar', key, types: [gid], entry: e } : null; }
+        if (gid === 'copula' || gid === 'topic' || gid === 'yesno' || gid === 'subject') { const e = word(val); return e && !SIDES.has(e.ko) ? { group: 'grammar', key, types: [gid], entry: e } : null; }
         if (gid === 'sent') { const [pk, jk] = val.split('|'); const p = word(pk), jb = word(jk); return p?.p && jb?.job ? { group: 'grammar', key, types: ['sentence'], p, jb } : null; }
         return null;
       }
@@ -736,9 +736,10 @@
     },
     'loc-type'(it) {
       const S = locScene(it.pos), same = LOC[it.pos].same, verb = S.no ? '없어요' : '있어요';
-      // 은/는 вместо 이/가, 밑 вместо 아래, место в начале (책상 위에 책이 있어요) и 가방에 без 안 — тоже верно
-      const accept = uniqBy([S.say(it.pos, verb, H.topic(S.thing)), ...(same ? [S.say(same), S.say(same, verb, H.topic(S.thing))] : []),
-        `${S.spot} ${it.pos}에 ${S.thing}${H.subject(S.thing)} ${verb}.`, ...(it.pos === '안' ? [`${S.thing}${H.subject(S.thing)} ${S.spot}에 ${verb}.`] : [])], (x) => x);
+      // тоже верно в любом сочетании: 은/는 вместо 이/가, 밑 вместо 아래, место в начале (책상 위에 책이 있어요), 가방에 без 안
+      const places = [it.pos, ...(same ? [same] : [])].map((p) => `${S.spot} ${p}에`).concat(it.pos === '안' ? [`${S.spot}에`] : []);
+      const subs = [H.subject(S.thing), H.topic(S.thing)].map((x) => S.thing + x);
+      const accept = places.flatMap((pl) => subs.flatMap((sb) => [`${sb} ${pl} ${verb}.`, `${pl} ${sb} ${verb}.`])).filter((x) => x !== S.right);
       return { kind: 'type', label: 'Напиши по-корейски', prompt: `<div class="q-ru">${esc(S.ru)}</div>`, answer: S.right, accept, sayAfter: S.right, explain: locExplain(S, it.pos, same) };
     },
     // Чья это вещь: 이 책 / 그 책 / 저 책 — по тому, где она

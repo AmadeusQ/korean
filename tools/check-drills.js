@@ -111,6 +111,15 @@ const ROUNDS = 6; // вопросы случайные: каждый генер�
       else if (w.entry && Math.min(...w.entry.lessons.filter((n) => n > 0)) > t.lesson) errors.add(`${where} — слово из урока ${Math.min(...w.entry.lessons)}, позже текста`);
     }));
   }
+  // 이/그/저 — «этот / тот» только перед существительным: в «오 이 삼» и «이 층» это число
+  for (const [line, want] of [['오 이 삼 가게', false], ['이 층이에요.', false], ['이 우산이 제 우산이에요.', true], ['그 가방은 마리 씨 가방이에요.', true]])
+    if (!!DB.parseLine(line)[line.startsWith('오') ? 1 : 0].dem !== want) errors.add(`parseLine: «${line}» — ${want ? 'нужно' : 'не нужно'} «этот / тот»`);
+  // «где вещь»: место первым вместе с 밑 и 은/는 тоже засчитывается
+  for (let r = 0; r < 60; r++) {
+    const q = Practice.GEN['loc-type']({ pos: '아래', key: 'g:loc:아래' }), m = q.answer.match(/^(\S+?)(?:이|가) (\S+) 아래에 (\S+)$/);
+    const alt = `${m[2]} 밑에 ${m[1]}${Hangul.topic(m[1])} ${m[3]}`;
+    if (!q.accept.includes(alt)) { errors.add(`loc-type: не засчитывается «${alt}»`); break; }
+  }
   // «Мои ошибки»: каждый ключ, который могут дать задания, должен находиться обратно
   const keys = new Set();
   for (const mode of Object.keys(Practice.MODES)) if (mode !== 'mistakes') Practice.buildPool(mode, nums).forEach((it) => keys.add(it.key));

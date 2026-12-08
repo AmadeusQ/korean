@@ -106,8 +106,9 @@
         return p ? { base: p.ko, ru: p.ru, entry: p } : null;
       };
       for (let i = 0; i < raw.length; i++) {
-        const next = i + 1 < raw.length && find(raw[i + 1]);
-        if (DEM[raw[i]] && next?.entry && next.entry.t !== 'cnt' && !find(raw[i] + ' ' + raw[i + 1], true)) { out.push({ text: raw[i], base: raw[i], ru: DEM[raw[i]], dem: true }); continue; }
+        // только перед существительным: в «오 이 삼» 이 — «два», в «이 층» — «два» со счётным словом
+        const next = DEM[raw[i]] && i + 1 < raw.length && find(raw[i + 1]);
+        if (next?.entry && !next.entry.t && !find(raw[i] + ' ' + raw[i + 1], true)) { out.push({ text: raw[i], base: raw[i], ru: DEM[raw[i]], dem: true }); continue; }
         const two = i + 1 < raw.length && find(raw[i] + ' ' + raw[i + 1], true);
         if (two) { out.push({ text: raw[i] + ' ' + raw[i + 1], ...two }); i++; continue; }
         out.push({ text: raw[i], ...(find(raw[i]) || { base: raw[i].replace(/[.,!?…«»"]/g, ''), ru: '' }) });
